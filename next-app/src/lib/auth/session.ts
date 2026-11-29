@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { ApiError } from "@/lib/api/http";
 import prisma from "@/lib/db/prisma";
 import {
@@ -114,34 +114,50 @@ export async function requireStaff(request: Request): Promise<AuthUser> {
   return user;
 }
 
-export async function setSessionCookies(access: string, refresh: string): Promise<void> {
-  const jar = await cookies();
-  const secure = cookieSecure();
-  jar.set(SESSION_COOKIE, access, {
+function accessCookieOptions() {
+  return {
     httpOnly: true,
-    sameSite: "lax",
-    secure,
+    sameSite: "lax" as const,
+    secure: cookieSecure(),
     path: "/",
     maxAge: ACCESS_TOKEN_TTL_SECONDS,
-  });
-  jar.set(REFRESH_COOKIE, refresh, {
+  };
+}
+
+function refreshCookieOptions() {
+  return {
     httpOnly: true,
-    sameSite: "lax",
-    secure,
+    sameSite: "lax" as const,
+    secure: cookieSecure(),
     path: "/",
     maxAge: REFRESH_TOKEN_TTL_SECONDS,
-  });
+  };
+}
+
+export async function setSessionCookies(access: string, refresh: string): Promise<void> {
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, access, accessCookieOptions());
+  jar.set(REFRESH_COOKIE, refresh, refreshCookieOptions());
+}
+
+/**
+ * Attaches the session cookies to an outgoing response. Route handlers that
+ * return a redirect cannot rely on `cookies().set()` for the redirect response,
+ * so the cookies are written to the response object directly.
+ */
+export function applySessionCookies(
+  response: NextResponse,
+  access: string,
+  refresh: string,
+): NextResponse {
+  response.cookies.set(SESSION_COOKIE, access, accessCookieOptions());
+  response.cookies.set(REFRESH_COOKIE, refresh, refreshCookieOptions());
+  return response;
 }
 
 export async function setAccessCookie(access: string): Promise<void> {
   const jar = await cookies();
-  jar.set(SESSION_COOKIE, access, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: cookieSecure(),
-    path: "/",
-    maxAge: ACCESS_TOKEN_TTL_SECONDS,
-  });
+  jar.set(SESSION_COOKIE, access, accessCookieOptions());
 }
 
 export async function clearSessionCookies(): Promise<void> {

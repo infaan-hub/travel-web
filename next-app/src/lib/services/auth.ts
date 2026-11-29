@@ -43,6 +43,7 @@ export type AuthenticatedUser = {
   isActive: boolean;
   accountType: "CUSTOMER" | "DRIVER" | "PRIVATE_HIRE_COMPANY";
   sessionVersion: number;
+  dateJoined: Date;
 };
 
 export async function authenticateUser(
@@ -74,6 +75,7 @@ export async function authenticateUser(
     isActive: updated.isActive,
     accountType: updated.accountType,
     sessionVersion: updated.sessionVersion,
+    dateJoined: updated.dateJoined,
   };
 }
 

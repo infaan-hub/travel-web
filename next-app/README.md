@@ -122,10 +122,18 @@ notifications and Web Push are the supported notification paths.
 ## Authentication
 
 - Browser sessions use HTTP-only `infaan_session` / `infaan_refresh` cookies.
-- Customers, tour-company users, and the single administrator sign in at
-  `/login`; staff accounts are sent to `/admin/dashboard`.
+- Customers, tour-company users, company drivers, and public drivers sign in at
+  `/login` with their password and receive a session immediately. Google
+  sign-in also creates the session directly.
+- Only administrator accounts (`is_staff` or `is_superuser`) are challenged with
+  a six-digit email OTP at `/verify-email` before their session is created. The
+  OTP policy is enforced server-side, including for older non-admin challenges.
+- Staff accounts are sent to `/admin/dashboard`.
 - Mobile applications continue to use `POST /api/token/` and
-  `POST /api/token/refresh/` with Bearer tokens.
+  `POST /api/token/refresh/` with Bearer tokens. For non-admin accounts
+  `POST /api/token/` returns `requires_verification: false` together with the
+  tokens.
+- The password-reset email code is a separate flow and is unchanged.
 - Legacy Django `pbkdf2_sha256` password hashes are accepted and upgraded to
   Argon2id on the next successful login.
 

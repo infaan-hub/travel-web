@@ -55,9 +55,6 @@ export default function LoginPage() {
   const [error, setError] = useState(() => {
     const oauthError = searchParams.get("error");
     if (oauthError === "google_sign_in_failed") return "Google sign-in failed. Please try again.";
-    if (oauthError === "google_email_failed") {
-      return "We could not send the verification email. Check SMTP configuration and try again.";
-    }
     if (oauthError === "google_not_configured") return "Google sign-in is not configured.";
     return "";
   });
@@ -98,8 +95,12 @@ export default function LoginPage() {
     setFieldErrors({});
     setSubmitting(true);
     try {
-      await login(form.username.trim(), form.password);
-      router.push(`/verify-email/?from=${encodeURIComponent(from)}`);
+      const result = await login(form.username.trim(), form.password);
+      if (result.requiresVerification) {
+        router.push(`/verify-email/?from=${encodeURIComponent(from)}`);
+        return;
+      }
+      router.replace(postLoginPath(result.user, from));
     } catch (err: unknown) {
       const apiErr = err as AuthApiError;
       setError(

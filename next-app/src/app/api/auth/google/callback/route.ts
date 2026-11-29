@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { issueLoginChallenge, LOGIN_CHALLENGE_COOKIE } from "@/lib/services/verification";
-import { clientIp } from "@/lib/security/rate-limit";
+import { signAccessToken, signRefreshToken } from "@/lib/auth/tokens";
+import { applySessionCookies } from "@/lib/auth/session";
+import { postLoginPath } from "@/lib/onboarding";
+import { LOGIN_CHALLENGE_COOKIE } from "@/lib/services/verification";
 import {
   exchangeGoogleCode,
   findOrCreateGoogleCustomer,
@@ -41,19 +43,24 @@ export async function GET(request: NextRequest) {
     const { id_token } = await exchangeGoogleCode(code, redirectUriCookie || getGoogleRedirectUri(request.nextUrl.origin));
     const profile = await verifyGoogleIdToken(id_token);
     const user = await findOrCreateGoogleCustomer(profile);
-    const challenge = await issueLoginChallenge(user.id, clientIp(request));
-    const jar2 = await cookies();
-    jar2.set(LOGIN_CHALLENGE_COOKIE, challenge.challengeToken, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 10 * 60 });
+
+    // Google customers are never admins, so they receive a session directly
+    // instead of an email verification challenge.
+    const access = await signAccessToken(user);
+    const refresh = await signRefreshToken(user);
+
     const from = safeRedirectPath(fromCookie);
-    const url = new URL("/verify-email/", request.url);
-    url.searchParams.set("from", from);
-    return NextResponse.redirect(url);
+    const destination = postLoginPath(
+      { id: user.id, is_staff: user.isStaff, account_type: user.accountType },
+      from,
+      { isInstalledApp: false },
+    );
+
+    const response = NextResponse.redirect(new URL(destination, request.url));
+    response.cookies.delete(LOGIN_CHALLENGE_COOKIE);
+    return applySessionCookies(response, access, refresh);
   } catch (error) {
     console.error("google callback failed", error);
-    const message = error instanceof Error ? error.message : String(error);
-    const reason = /verification email|SMTP|email delivery/i.test(message)
-      ? "google_email_failed"
-      : "google_sign_in_failed";
-    return loginErrorRedirect(request, reason);
+    return loginErrorRedirect(request, "google_sign_in_failed");
   }
 }

@@ -29,10 +29,14 @@ export type LoginChallengeInfo = {
   expiresAt: string;
 };
 
+export type LoginResult =
+  | LoginChallengeInfo
+  | { requiresVerification: false; user: AuthUser };
+
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<LoginChallengeInfo>;
+  login: (username: string, password: string) => Promise<LoginResult>;
   register: (username: string, email: string, password: string) => Promise<unknown>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -64,16 +68,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    // Credentials are validated server-side; a verification challenge is issued
-    // and the final session is only established after the email code is verified.
+  const login = useCallback(async (username: string, password: string): Promise<LoginResult> => {
     const response = await api.post("/token/", { username, password });
     const data = response.data ?? {};
+
+    // Only administrator accounts are challenged for an email OTP. Everyone
+    // else receives a session cookie from this response and is signed in.
+    if (data.requires_verification === false) {
+      let currentUser = data.user as AuthUser | undefined;
+      try {
+        const me = await authAPI.getUser();
+        currentUser = me.data as AuthUser;
+      } catch {
+        // The login payload already carries enough profile data to continue.
+      }
+      if (!currentUser) {
+        throw new Error("Signed in, but the account profile could not be loaded.");
+      }
+      setUser(currentUser);
+      return { requiresVerification: false, user: currentUser };
+    }
+
     return {
       requiresVerification: true,
       maskedEmail: data.masked_email ?? "",
       expiresAt: data.expires_at ?? "",
-    } as LoginChallengeInfo;
+    };
   }, []);
 
   const register = useCallback(async (username: string, email: string, password: string) => {

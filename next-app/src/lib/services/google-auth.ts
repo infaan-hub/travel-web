@@ -133,6 +133,7 @@ function toAuthenticatedUser(user: {
   isActive: boolean;
   accountType: "CUSTOMER" | "DRIVER" | "PRIVATE_HIRE_COMPANY";
   sessionVersion: number;
+  dateJoined: Date;
 }): AuthenticatedUser {
   return {
     id: user.id,
@@ -143,6 +144,7 @@ function toAuthenticatedUser(user: {
     isActive: user.isActive,
     accountType: user.accountType,
     sessionVersion: user.sessionVersion,
+    dateJoined: user.dateJoined,
   };
 }
 

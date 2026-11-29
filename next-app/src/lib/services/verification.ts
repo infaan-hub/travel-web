@@ -21,6 +21,18 @@ const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_RESEND_COOLDOWN_SECONDS = 60;
 const LOGIN_MAX_RESENDS = 5;
 
+/**
+ * Login email OTP is an admin-only control. Customers, companies, company
+ * drivers, and public drivers authenticate with their password (or Google) and
+ * receive a session immediately.
+ */
+export function loginRequiresOtp(user: {
+  isStaff: boolean;
+  isSuperuser?: boolean;
+}): boolean {
+  return user.isStaff || Boolean(user.isSuperuser);
+}
+
 function hashLoginCode(code: string): string {
   // Keyed digest so a database leak alone does not expose codes.
   return createHash("sha256")
@@ -222,6 +234,9 @@ export async function issueLoginChallenge(
   if (!user || !user.isActive || user.deletedAt) {
     throw new ApiError(401, "Invalid username or password.");
   }
+  if (!loginRequiresOtp(user)) {
+    throw new ApiError(403, "Email verification is only required for admin accounts.");
+  }
   if (!user.email) {
     throw new ApiError(400, "This account has no registered email address.");
   }
@@ -293,7 +308,8 @@ export async function getLoginChallenge(challengeToken: string): Promise<{
   if (token.expiresAt < new Date()) return null;
 
   const user = await prisma.user.findUnique({ where: { id: token.userId } });
-  if (!user || !user.email) return null;
+  if (!user || !user.isActive || user.deletedAt || !user.email) return null;
+  if (!loginRequiresOtp(user)) return null;
 
   const cooldownEnd = (token.lastResentAt ?? token.createdAt).getTime() + 60 * 1000;
   const cooldownRemaining = Math.max(0, Math.ceil((cooldownEnd - Date.now()) / 1000));
@@ -317,6 +333,7 @@ export async function verifyLoginChallenge(
   isActive: boolean;
   accountType: "CUSTOMER" | "DRIVER" | "PRIVATE_HIRE_COMPANY";
   sessionVersion: number;
+  dateJoined: Date;
 }> {
   const token = await prisma.verificationToken.findUnique({
     where: { challengeToken },
@@ -333,6 +350,21 @@ export async function verifyLoginChallenge(
   if (token.expiresAt < new Date()) {
     throw new ApiError(400, "That code has expired. Please request a new one.");
   }
+
+  const user = await prisma.user.findUnique({ where: { id: token.userId } });
+  if (!user || !user.isActive || user.deletedAt) {
+    throw new ApiError(401, "Account is no longer active.");
+  }
+  if (!loginRequiresOtp(user)) {
+    // Older non-admin challenges must not be redeemable after the policy
+    // change. Invalidate immediately so the cookie cannot be reused.
+    await prisma.verificationToken.updateMany({
+      where: { id: token.id, usedAt: null, invalidatedAt: null },
+      data: { usedAt: new Date(), invalidatedAt: new Date() },
+    });
+    throw new ApiError(403, "Email verification is only available for admin accounts.");
+  }
+
   if (token.attempts >= token.maxAttempts) {
     throw new ApiError(429, "Too many incorrect attempts. Please request a new code.");
   }
@@ -365,11 +397,6 @@ export async function verifyLoginChallenge(
     throw new ApiError(400, "This verification code has already been used. Please sign in again.");
   }
 
-  const user = await prisma.user.findUnique({ where: { id: token.userId } });
-  if (!user || !user.isActive || user.deletedAt) {
-    throw new ApiError(401, "Account is no longer active.");
-  }
-
   await prisma.user.update({
     where: { id: user.id },
     data: { lastLogin: new Date(), emailVerified: true },
@@ -384,6 +411,7 @@ export async function verifyLoginChallenge(
     isActive: user.isActive,
     accountType: user.accountType,
     sessionVersion: user.sessionVersion,
+    dateJoined: user.dateJoined,
   };
 }
 export async function resendLoginChallenge(
@@ -402,6 +430,18 @@ export async function resendLoginChallenge(
   if (existing.expiresAt < new Date()) {
     throw new ApiError(400, "That code has expired. Please sign in again.");
   }
+  const user = await prisma.user.findUnique({ where: { id: existing.userId } });
+  if (!user || !user.isActive || user.deletedAt || !user.email) {
+    throw new ApiError(400, "Account is no longer active.");
+  }
+  if (!loginRequiresOtp(user)) {
+    await prisma.verificationToken.updateMany({
+      where: { id: existing.id, usedAt: null, invalidatedAt: null },
+      data: { usedAt: new Date(), invalidatedAt: new Date() },
+    });
+    throw new ApiError(403, "Email verification is only available for admin accounts.");
+  }
+
   if (existing.resendCount >= 5) {
     throw new ApiError(429, "Maximum resend requests reached. Please sign in again.");
   }
@@ -412,11 +452,6 @@ export async function resendLoginChallenge(
     throw new ApiError(429, `Please wait ${retryAfter} seconds before requesting a new code.`, {
       retry_after: retryAfter,
     });
-  }
-
-  const user = await prisma.user.findUnique({ where: { id: existing.userId } });
-  if (!user || !user.isActive || user.deletedAt || !user.email) {
-    throw new ApiError(400, "Account is no longer active.");
   }
 
   const recent = await prisma.verificationToken.count({

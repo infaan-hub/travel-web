@@ -8,7 +8,7 @@ import {
   LOGIN_CHALLENGE_COOKIE,
 } from "@/lib/services/verification";
 import { signAccessToken, signRefreshToken } from "@/lib/auth/tokens";
-import { setSessionCookies, clearSessionCookies } from "@/lib/auth/session";
+import { setSessionCookies } from "@/lib/auth/session";
 
 export async function GET(request: NextRequest) {
   try {
