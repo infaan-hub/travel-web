@@ -99,7 +99,6 @@ export default function BentoHero({
             <strong>Book a private hire vehicle</strong>
             <span>Choose a verified vehicle and driver for your journey.</span>
           </span>
-          <span className={styles.arrow} aria-hidden="true">↗</span>
         </Link>
       </div>
     </section>
