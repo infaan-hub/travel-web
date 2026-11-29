@@ -227,7 +227,7 @@ export default function DriverBookingsPage({
     <main id="driver-workspace-root" className={`page ${styles.page}`}>
       <div className={styles.shell}>
         {/* TOP WORKSPACE NAVIGATION */}
-        <nav className={styles.topNav} aria-label="Driver workspace navigation">
+        <nav className={`${styles.topNav} ${styles.topNavHidePhone}`} aria-label="Driver workspace navigation">
           <div className={styles.topNavTabs}>
             <Link href="/driver/dashboard/" className={styles.topNavLink}>
               <LayoutDashboard size={15} aria-hidden="true" />

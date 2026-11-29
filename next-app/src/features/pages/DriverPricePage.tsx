@@ -30,7 +30,7 @@ export default function DriverPricePage({ initialData }: Props) {
   return (
     <main id="driver-workspace-root" className={`page ${ws.page}`}>
       <div className={ws.shell}>
-        <nav className={ws.topNav} aria-label="Driver workspace navigation">
+        <nav className={`${ws.topNav} ${ws.topNavHidePhone}`} aria-label="Driver workspace navigation">
           <div className={ws.topNavLinks}>
             <Link href="/driver/dashboard/" className={ws.topNavLink}>
               <LayoutDashboard size={15} aria-hidden="true" />

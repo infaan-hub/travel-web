@@ -602,7 +602,7 @@ export default function DriverVehiclePage({ initialData }: Props) {
     <main id="driver-workspace-root" className={`page ${ws.page}`}>
       <div id="driver-vehicle-root" className={ws.shell}>
         {/* TOP DRIVER WORKSPACE NAV */}
-        <nav className={ws.topNav} aria-label="Driver workspace navigation">
+        <nav className={`${ws.topNav} ${ws.topNavHidePhone}`} aria-label="Driver workspace navigation">
           <div className={ws.topNavTabs}>
             <Link href="/driver/dashboard/" className={ws.topNavLink}>
               <LayoutDashboard size={15} aria-hidden="true" />
